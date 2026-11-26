@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12周学习打卡计划生成器 · 选目标，领计划，收企微提醒</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --ink: #1f2329; --sub: #646a73;
+    --line: #e5e6eb; --brand: #245bdb; --brand-weak: #e8effc;
+    --ok: #2e9e5b; --warn: #b45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+  header.hero { background: linear-gradient(135deg, #1e2a44, #245bdb); color: #fff; border-radius: 16px; padding: 40px 32px; margin-bottom: 28px; }
+  header.hero h1 { font-size: 26px; margin-bottom: 10px; }
+  header.hero p { opacity: .9; max-width: 640px; }
+  header.hero .steps { display: flex; gap: 16px; margin-top: 18px; flex-wrap: wrap; font-size: 14px; }
+  header.hero .steps span { background: rgba(255,255,255,.14); border-radius: 20px; padding: 4px 14px; }
+  h2.sec { font-size: 20px; margin: 36px 0 14px; display: flex; align-items: center; gap: 8px; }
+  h2.sec::before { content: ""; width: 4px; height: 20px; background: var(--brand); border-radius: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .goal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .goal-card { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 18px; cursor: pointer; transition: all .15s; position: relative; }
+  .goal-card:hover { border-color: var(--brand); transform: translateY(-2px); }
+  .goal-card.selected { border-color: var(--brand); background: var(--brand-weak); }
+  .goal-card .emoji { font-size: 30px; }
+  .goal-card h3 { font-size: 16px; margin: 6px 0 4px; }
+  .goal-card p { font-size: 13px; color: var(--sub); }
+  .goal-card .mins { position: absolute; top: 12px; right: 14px; font-size: 12px; color: var(--sub); background: var(--bg); padding: 2px 8px; border-radius: 10px; }
+  .custom-card textarea { width: 100%; min-height: 100px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; margin-top: 8px; }
+  label.field { display: block; margin: 10px 0 4px; font-size: 14px; color: var(--sub); }
+  input[type=date], input[type=text], input[type=number] { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; width: 220px; }
+  button.btn { background: var(--brand); color: #fff; border: none; border-radius: 8px; padding: 10px 22px; font: inherit; font-size: 15px; cursor: pointer; margin-top: 14px; }
+  button.btn:hover { opacity: .92; }
+  button.btn.ghost { background: var(--card); color: var(--brand); border: 1px solid var(--brand); margin-left: 10px; }
+  button.btn:disabled { opacity: .4; cursor: not-allowed; }
+  .summary { display: none; margin-top: 16px; }
+  .summary .range { font-size: 15px; }
+  .summary .range b { color: var(--brand); }
+  table.preview { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  table.preview th, table.preview td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  table.preview th { background: var(--bg); position: sticky; }
+  table.preview tr.stage-row td { background: var(--brand-weak); font-weight: 600; }
+  .hint { font-size: 13px; color: var(--sub); margin-top: 8px; }
+  ol.setup { padding-left: 22px; margin: 8px 0; }
+  ol.setup li { margin: 8px 0; }
+  code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 13px; word-break: break-all; }
+  pre { background: #10141d; color: #d5e0f5; border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 13px; margin: 10px 0; }
+  .route-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .route-tabs button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 8px 16px; cursor: pointer; font: inherit; font-size: 14px; }
+  .route-tabs button.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .route { display: none; } .route.active { display: block; }
+  .msg-box { background: var(--bg); border-left: 3px solid var(--ok); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14px; margin: 10px 0; }
+  .hidden { display: none; }
+  footer { margin-top: 60px; font-size: 13px; color: var(--sub); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>12 周打卡计划生成器</h1>
+  <p>把「学一项技能」拆成 12 周 × 7 天的每日任务表，下载 Excel，再接一条企业微信机器人提醒——每天早上，当天任务和开机动作准时找你。</p>
+  <div class="steps">
+    <span>① 选一个目标</span><span>② 定开始日期，下载打卡表</span><span>③ 配一条企微提醒（3 分钟）</span>
+  </div>
+</header>
+
+<h2 class="sec">① 选择目标</h2>
+<div class="goal-grid" id="goalGrid"></div>
+
+<div class="card custom-card hidden" id="customCard">
+  <h3>✏️ 自定义目标</h3>
+  <label class="field">目标名称</label>
+  <input type="text" id="customName" placeholder="例如：剪辑入门 / 考研词汇" style="width:320px">
+  <label class="field">每天投入（分钟）</label>
+  <input type="number" id="customMins" value="60" min="10" step="5">
+  <label class="field">12 周主题（每行一个，从第 1 周到第 12 周，写不满可以少写）</label>
+  <textarea id="customThemes" placeholder="第1周：基础操作&#10;第2周：模板与效率&#10;…"></textarea>
+  <p class="hint">不写每日任务也没关系：系统会按「学新内容 → 动手练 → 综合练习 → 输出作品 → 休息日 → 复盘」的节奏自动排满 7 天，复盘日固定在 D7。</p>
+</div>
+
+<h2 class="sec">② 定开始日期，生成打卡表</h2>
+<div class="card">
+  <label class="field">计划开始日（D1）</label>
+  <input type="date" id="startDate">
+  <div>
+    <button class="btn" id="genBtn" disabled>生成 12 周计划表</button>
+    <button class="btn ghost" id="dlXlsx" disabled>下载 Excel（.xlsx）</button>
+    <button class="btn ghost" id="dlCsv" disabled>下载 CSV</button>
+  </div>
+  <div class="summary" id="summary">
+    <p class="range">已生成：<b id="sumGoal"></b>，<b id="sumRange"></b>，共 84 天，每天约 <b id="sumMins"></b> 分钟。</p>
+    <details>
+      <summary style="cursor:pointer;margin-top:8px;color:var(--brand)">展开 / 收起 84 天任务预览</summary>
+      <div style="max-height:420px;overflow:auto">
+        <table class="preview" id="previewTable"></table>
+      </div>
+    </details>
+    <p class="hint">表格结构与仓库存档模板一致（表头第 3 行、数据 4–87 行、A–I 列），配套提醒脚本可直接读取。</p>
+  </div>
+</div>
+
+<h2 class="sec">③ 配置企业微信每日提醒</h2>
+<div class="card">
+  <p style="margin-bottom:10px">提醒消息每天自动发送：标题（第 X 周 · DX ｜ 今天 X 分钟）+ 当日任务 + 一个具体的「开机动作」+ 昨天打卡状态。语气是教练，不是客服。</p>
+  <div class="route-tabs">
+    <button class="active" data-route="gh">方案 A：GitHub Actions 定时（推荐）</button>
+    <button data-route="local">方案 B：本机定时任务</button>
+  </div>
+
+  <div class="route active" id="route-gh">
+    <ol class="setup">
+      <li>Fork 本仓库到你的 GitHub 账号。</li>
+      <li>在企微群里添加一个「群机器人」，复制它的 <code>Webhook 地址</code>（形如 <code>https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxx</code>）。</li>
+      <li>进入你 Fork 的仓库 → Settings → Secrets and variables → Actions → New repository secret，Name 填 <code>WECOM_WEBHOOK</code>，Secret 填刚才的 Webhook 地址。</li>
+      <li>把生成的打卡表上传到仓库，改名为 <code>plan.xlsx</code>（或直接提交 <code>sample/plan.xlsx</code> 同名覆盖）。</li>
+      <li>完成。Actions 会在每天北京时间 08:00 自动运行 <code>scripts/daily_reminder.py</code>，读取 <code>plan.xlsx</code> 当天那一行并发消息。想改时间就编辑 <code>.github/workflows/daily-reminder.yml</code> 里的 cron。</li>
+    </ol>
+    <div class="msg-box">⚠️ 群机器人 Webhook 只能在群里收消息。若想发到「单聊」，需自建应用或用智能机器人，见仓库 README 的进阶说明。</div>
+  </div>
+
+  <div class="route" id="route-local">
+    <ol class="setup">
+      <li>安装 Python 3.9+，然后：<code>pip install openpyxl</code></li>
+      <li>设置环境变量 <code>WECOM_WEBHOOK</code> 为群机器人 Webhook 地址。</li>
+      <li>运行：<code>python scripts/daily_reminder.py --plan 路径/plan.xlsx</code>，确认能收到消息。</li>
+      <li>Windows：用「任务计划程序」每天 08:00 触发该命令；macOS/Linux：加一条 crontab <code>0 8 * * *</code>。</li>
+    </ol>
+    <pre># Windows 任务计划命令示例（schtasks）
+schtasks /create /tn "CAD打卡提醒" /sc daily /st 08:00 /tr "python C:\plans\daily_reminder.py --plan C:\plans\plan.xlsx"</pre>
+  </div>
+</div>
+
+<footer>方法来自真实实践：一个目标 · 一张 84 天的表 · 一条每天不缺席的提醒。数据全部在你的仓库/电脑里，本项目不收集任何信息。</footer>
+</div>
+
+<script>
+let GOALS = null, current = null, generated = null;
+
+function nextMonday() {
+  const d = new Date(); d.setHours(0,0,0,0);
+  const day = d.getDay() || 7;
+  d.setDate(d.getDate() + (8 - day));
+  return d.toISOString().slice(0,10);
+}
+document.getElementById('startDate').value = nextMonday();
+
+fetch('./goals.json').then(r=>r.json()).then(data => {
+  GOALS = data.goals;
+  const grid = document.getElementById('goalGrid');
+  GOALS.forEach(g => {
+    const div = document.createElement('div');
+    div.className = 'goal-card';
+    div.innerHTML = `<span class="mins">每天 ${g.daily_minutes} 分钟</span><div class="emoji">${g.emoji}</div><h3>${g.name}</h3><p>${g.tagline}</p>`;
+    div.onclick = () => selectGoal(g, div);
+    grid.appendChild(div);
+  });
+  const custom = document.createElement('div');
+  custom.className = 'goal-card';
+  custom.innerHTML = `<span class="mins">自定时长</span><div class="emoji">✏️</div><h3>自定义目标</h3><p>填 12 个周主题，其余自动排</p>`;
+  custom.onclick = () => selectGoal({id:'custom'}, custom);
+  grid.appendChild(custom);
+}).catch(()=>{ document.getElementById('goalGrid').innerHTML = '<p style="color:var(--warn)">goals.json 加载失败：请通过 HTTP 服务访问本页（GitHub Pages 部署后自动正常）。</p>'; });
+
+function selectGoal(g, el) {
+  document.querySelectorAll('.goal-card').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+  current = g;
+  document.getElementById('customCard').classList.toggle('hidden', g.id !== 'custom');
+  document.getElementById('genBtn').disabled = false;
+}
+
+function stageOf(goal, week) {
+  for (const s of goal.stages) if (s.weeks.includes(week)) return s.name;
+  return '';
+}
+
+// 自定义目标：按周主题自动生成 7 天任务
+function buildCustomGoal(name, mins, themes) {
+  const pattern = [
+    '学新内容：本周主题「{T}」的基础概念与操作',
+    '动手练：围绕「{T}」做一次完整练习',
+    '综合练习：把「{T}」和已学内容串起来做一遍',
+    '动手练：换一种场景再练「{T}」，提速或提高质量',
+    '输出作品：把本周「{T}」的练习整理成一个可展示的成果',
+    '补弱项：检查本周成果，修最不满意的一处',
+    '复盘：写一页本周「{T}」的心得与下周注意点'
+  ];
+  const weeks = [];
+  for (let w = 0; w < 12; w++) {
+    const t = themes[w] || `第${w+1}周主题（请补）`;
+    weeks.push({ theme: t, days: pattern.map(p => p.replace('{T}', t)) });
+  }
+  return {
+    id: 'custom', name: name || '自定义目标', emoji: '✏️', tagline: '自定义 12 周计划',
+    daily_minutes: mins,
+    stages: [
+      { name: '阶段1 打基础', weeks: [1,2,3] },
+      { name: '阶段2 上强度', weeks: [4,5,6,7,8] },
+      { name: '阶段3 出成果', weeks: [9,10,11,12] }
+    ],
+    weeks
+  };
+}
+
+function generate() {
+  let goal = current;
+  if (current.id === 'custom') {
+    const themes = document.getElementById('customThemes').value
+      .split('\n').map(s=>s.replace(/^第?\s*\d+\s*周[:：]?\s*/,'').trim()).filter(Boolean);
+    goal = buildCustomGoal(document.getElementById('customName').value.trim(),
+      parseInt(document.getElementById('customMins').value)||60, themes);
+  }
+  const start = new Date(document.getElementById('startDate').value + 'T00:00:00');
+  const rows = [];
+  let week = 0, day = 0;
+  for (let i = 0; i < 84; i++) {
+    week = Math.floor(i/7)+1; day = i%7+1;
+    const d = new Date(start); d.setDate(d.getDate()+i);
+    const g = goal;
+    rows.push({
+      week, day,
+      date: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,
+      stage: stageOf(goal, week),
+      task: goal.weeks[week-1].days[day-1],
+      mins: goal.daily_minutes
+    });
+  }
+  generated = { goal, start, rows };
+  document.getElementById('sumGoal').textContent = `${goal.emoji} ${goal.name}`;
+  const end = new Date(start); end.setDate(end.getDate()+83);
+  document.getElementById('sumRange').textContent =
+    `${rows[0].date} ~ ${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
+  document.getElementById('sumMins').textContent = goal.daily_minutes;
+  renderPreview(goal, rows);
+  document.getElementById('summary').style.display = 'block';
+  document.getElementById('dlXlsx').disabled = false;
+  document.getElementById('dlCsv').disabled = false;
+}
+
+function renderPreview(goal, rows) {
+  const t = document.getElementById('previewTable');
+  let html = '<tr><th>周次</th><th>天</th><th>日期</th><th>阶段</th><th>当日任务</th><th>预计分钟</th><th>完成</th></tr>';
+  let lastWeek = 0;
+  rows.forEach((r,i) => {
+    if (r.week !== lastWeek) {
+      html += `<tr class="stage-row"><td colspan="7">第 ${r.week} 周 · ${goal.weeks[r.week-1].theme}（${stageOf(goal, r.week)}）</td></tr>`;
+      lastWeek = r.week;
+    }
+    html += `<tr><td>W${r.week}</td><td>D${r.day}</td><td>${r.date}</td><td>${r.stage}</td><td>${r.task}</td><td>${r.mins}</td><td>☐</td></tr>`;
+  });
+  t.innerHTML = html;
+}
+
+function downloadXlsx() {
+  if (!generated) return;
+  const { goal, rows } = generated;
+  const ws = [];
+  ws.push([`${goal.emoji} ${goal.name} · 12周打卡表`]);
+  ws.push([`开始日期：${rows[0].date} ｜ 每天 ${goal.daily_minutes} 分钟 ｜ 完成后把 G 列 ☐ 改成 ☑`]);
+  ws.push(['周次','天','日期','阶段','当日任务','预计分钟','完成','实际用时','卡点收获']);
+  rows.forEach(r => ws.push([`第${r.week}周`,`D${r.day}`,r.date,r.stage,r.task,r.mins,'☐','','']));
+  const wb = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet(ws);
+  if (!sheet['!merges']) sheet['!merges'] = [];
+  sheet['!cols'] = [{wch:8},{wch:6},{wch:12},{wch:16},{wch:52},{wch:10},{wch:6},{wch:10},{wch:20}];
+  XLSX.utils.book_append_sheet(wb, sheet, '每日任务');
+  XLSX.writeFile(wb, `12周打卡表-${goal.name}.xlsx`);
+}
+
+function downloadCsv() {
+  if (!generated) return;
+  const { rows } = generated;
+  const esc = s => `"${String(s).replace(/"/g,'""')}"`;
+  let csv = '\ufeff周次,天,日期,阶段,当日任务,预计分钟,完成,实际用时,卡点收获\n';
+  rows.forEach(r => {
+    csv += [`第${r.week}周`,`D${r.day}`,r.date,r.stage,r.task,r.mins,'☐','',''].map(esc).join(',')+'\n';
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = `12周打卡表-${generated.goal.name}.csv`;
+  a.click();
+}
+
+document.getElementById('genBtn').onclick = generate;
+document.getElementById('dlXlsx').onclick = downloadXlsx;
+document.getElementById('dlCsv').onclick = downloadCsv;
+
+document.querySelectorAll('.route-tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.route-tabs button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.route').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('route-' + b.dataset.route).classList.add('active');
+  };
+});
+</script>
+</body>
+</html>
